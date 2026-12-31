@@ -143,6 +143,8 @@ La segunda empresa tiene las mismas cuentas con `@demo-sur.test`.
 
 `db:setup` genera las obligatorias en `.env.local`. Ese archivo contiene contraseñas: **no lo subas ni lo compartas**. Hay una plantilla en `.env.example`.
 
+Las tres obligatorias también deben existir al ejecutar `npm run build`, aunque la compilación no se conecta a la base.
+
 | Variable | Obligatoria | Uso |
 |---|---|---|
 | `DATABASE_URL` | Sí | Conexión de la app, con el rol `tickets_app` |
@@ -260,7 +262,8 @@ npm run test:e2e
 | Problema | Solución |
 |---|---|
 | "La contraseña de PostgreSQL no es correcta" | Es la del usuario `postgres`, definida al instalar PostgreSQL |
-| "Variables de entorno faltantes o inválidas" | Ejecuta `npm run db:setup` |
+| "Variables de entorno faltantes o inválidas", también al compilar | Ejecuta `npm run db:setup` |
+| `npm ci` avisa de `install-scripts` de esbuild | Es un aviso; la instalación funciona sin aprobarlos |
 | No se reconoce `mailpit` | Abre una terminal nueva después de instalarlo |
 | No llegan correos ni avisos de vencimiento | Falta el proceso de correos: usa `npm run dev:all`, no `npm run dev` |
 | El puerto 3000 está ocupado | Cierra el otro `npm run dev` |
