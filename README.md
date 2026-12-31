@@ -45,3 +45,9 @@ La app queda en http://localhost:3000.
 - En un área confidencial con responsable, solo sus responsables cambian a los integrantes.
 - Todo acceso a datos de una empresa pasa por `withTenant` (`src/db/tenant.ts`).
 - Una tabla nueva de negocio necesita `organization_id`, RLS activado y una política con `organization_id = (select current_org_id())`. Hay una prueba que falla si una tabla no tiene RLS.
+
+## Tickets
+
+- Los ve quien los pidió y quien atiende su área. Un administrador ve los de todas las áreas no confidenciales.
+- Estados: Nuevo → En progreso ⇄ En espera del solicitante → Resuelto → Cerrado. Las reglas están en `src/modules/tickets/rules.ts`.
+- El folio, las fechas y el historial los escribe la base (`drizzle/0005_tickets_rls.sql`); la app no puede alterar el historial.

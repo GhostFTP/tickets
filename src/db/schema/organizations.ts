@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -32,6 +33,8 @@ export const organizations = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull().unique(),
     status: organizationStatus("status").notNull().default("active"),
+    // Último folio usado. Solo lo cambia el trigger que numera los tickets.
+    lastTicketNumber: integer("last_ticket_number").notNull().default(0),
     createdAt: date("created_at").notNull().defaultNow(),
   },
   (t) => [

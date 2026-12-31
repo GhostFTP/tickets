@@ -21,6 +21,14 @@ beforeAll(async () => {
       "insert into area_members (organization_id, area_id, user_id) select organization_id, id, $2 from areas where organization_id = $1",
       [org.id, admin.id],
     );
+    const { rows } = await owner.query(
+      "insert into tickets (organization_id, area_id, category_id, title, description, requester_id) select organization_id, area_id, id, 'Prueba', 'Prueba', $2 from categories where organization_id = $1 limit 1 returning id",
+      [org.id, admin.id],
+    );
+    await owner.query(
+      "insert into comments (organization_id, ticket_id, author_id, body) values ($1, $2, $3, 'Prueba')",
+      [org.id, rows[0].id, admin.id],
+    );
   }
 });
 
@@ -67,7 +75,8 @@ test("una empresa no modifica datos de otra", async () => {
   await withTenant(a.id, adminA.id, async (tx) => {
     const m = await tx.execute(sql`update memberships set role = 'requester' where organization_id = ${b.id}`);
     const i = await tx.execute(sql`update invitations set revoked_at = now() where organization_id = ${b.id}`);
-    expect([m.rowCount, i.rowCount]).toEqual([0, 0]);
+    const t = await tx.execute(sql`update tickets set status = 'closed' where organization_id = ${b.id}`);
+    expect([m.rowCount, i.rowCount, t.rowCount]).toEqual([0, 0, 0]);
   });
 });
 

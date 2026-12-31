@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PRIORITIES, STATUSES } from "@/modules/tickets/rules";
 import { ROLES } from "./permissions";
 
 export const emailSchema = z
@@ -38,6 +39,26 @@ export const categorySchema = z.object({
   requiresApproval: checkbox,
   isActive: checkbox,
 });
+
+const longText = (required: string) =>
+  z.string({ error: required }).trim().min(1, required).max(10_000, "El texto debe tener máximo 10,000 caracteres.");
+
+export const prioritySchema = z.enum(PRIORITIES, { error: "Elige una prioridad." });
+export const statusSchema = z.enum(STATUSES, { error: "Solicitud no válida." });
+export const ticketNumberSchema = z.coerce.number().int().positive().max(2_147_483_647);
+
+export const ticketSchema = z.object({
+  categoryId: z.uuid({ error: "Elige una categoría." }),
+  title: z
+    .string({ error: "Escribe un título." })
+    .trim()
+    .min(3, "El título debe tener al menos 3 caracteres.")
+    .max(150, "El título debe tener máximo 150 caracteres."),
+  description: longText("Describe lo que necesitas."),
+  priority: prioritySchema,
+});
+
+export const commentSchema = z.object({ body: longText("Escribe un comentario."), isInternal: checkbox });
 
 export const roleSchema = z.enum(ROLES, { error: "Elige un rol." });
 export const idSchema = z.uuid({ error: "Solicitud no válida." });

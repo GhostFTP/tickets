@@ -1,13 +1,14 @@
+import Link from "next/link";
 import { useId, type ComponentProps, type ReactNode } from "react";
 
 const control =
-  "min-h-11 rounded-md border border-line bg-surface px-3 py-2 text-base outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60";
+  "min-h-11 w-full min-w-0 rounded-md border border-line bg-surface px-3 py-2 text-base outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60";
 
 export function Field({ label, hint, ...props }: ComponentProps<"input"> & { label: string; hint?: string }) {
   const hintId = useId();
   return (
-    <div className="flex flex-col gap-1.5">
-      <label className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label className="flex min-w-0 flex-col gap-1.5">
         <span className="text-sm font-medium">{label}</span>
         <input {...props} aria-describedby={hint ? hintId : undefined} className={control} />
       </label>
@@ -20,9 +21,22 @@ export function Field({ label, hint, ...props }: ComponentProps<"input"> & { lab
   );
 }
 
+export function TextArea({ label, ...props }: ComponentProps<"textarea"> & { label: string }) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-sm font-medium">{label}</span>
+      <textarea rows={5} {...props} className={control} />
+    </label>
+  );
+}
+
+export function LinkButton({ variant = "primary", ...props }: ComponentProps<typeof Link> & { variant?: Variant }) {
+  return <Link {...props} className={`inline-flex items-center justify-center ${buttonLook(variant)}`} />;
+}
+
 export function Select({ label, children, ...props }: ComponentProps<"select"> & { label: string }) {
   return (
-    <label className="flex flex-col gap-1.5">
+    <label className="flex min-w-0 flex-col gap-1.5">
       <span className="text-sm font-medium">{label}</span>
       <select {...props} className={control}>
         {children}
@@ -53,20 +67,18 @@ export function Checkbox({ label, hint, ...props }: ComponentProps<"input"> & { 
   );
 }
 
-export function Button({
-  variant = "primary",
-  ...props
-}: ComponentProps<"button"> & { variant?: "primary" | "secondary" }) {
+type Variant = "primary" | "secondary";
+
+function buttonLook(variant: Variant) {
   const look =
     variant === "primary"
       ? "bg-accent text-on-accent hover:opacity-90"
       : "border border-line bg-surface hover:bg-background";
-  return (
-    <button
-      {...props}
-      className={`min-h-11 rounded-md px-4 py-2 font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 ${look}`}
-    />
-  );
+  return `min-h-11 rounded-md px-4 py-2 font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 ${look}`;
+}
+
+export function Button({ variant = "primary", ...props }: ComponentProps<"button"> & { variant?: Variant }) {
+  return <button {...props} className={buttonLook(variant)} />;
 }
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
