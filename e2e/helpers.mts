@@ -1,8 +1,21 @@
 import { expect, type Browser, type Page } from "@playwright/test";
+import pg from "pg";
 
 export const PASSWORD = "clave-de-prueba";
 
+/** Todas las pruebas comparten dirección, así que juntas agotarían el límite de intentos. */
+async function resetLoginLimit() {
+  const client = new pg.Client({ connectionString: process.env.TEST_MIGRATION_DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query("delete from rate_limits");
+  } finally {
+    await client.end();
+  }
+}
+
 export async function login(page: Page, email: string, password = PASSWORD) {
+  await resetLoginLimit();
   await page.goto("/entrar");
   await page.getByLabel("Correo").fill(email);
   await page.getByLabel("Contraseña").fill(password);

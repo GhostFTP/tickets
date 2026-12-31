@@ -31,6 +31,7 @@ La app queda en http://localhost:3000.
 | `npm test` | Pruebas (necesitan la base de pruebas) |
 | `npm run test:e2e` | Recorrido en navegador; antes, `npx playwright install chromium` y `npm run build` |
 | `npm run db:generate` | Genera una migración a partir de `src/db/schema` |
+| `npm run db:seed` | Crea dos empresas de ejemplo con tickets de 90 días; repetirlo solo cambia la contraseña de sus cuentas |
 | `npm run db:migrate` | Aplica las migraciones pendientes |
 | `npm run lint` | Revisión de estilo y errores comunes |
 | `npm run typecheck` | Revisión de tipos |
@@ -74,3 +75,10 @@ La app queda en http://localhost:3000.
 - Tras un error reintenta hasta 6 veces. Al terminar borra el contenido y conserva destinatario y asunto.
 - Los correos de áreas confidenciales no llevan el título ni lo que se escribió.
 - En producción se requieren `SMTP_URL` y `MAIL_FROM`.
+
+## Reportes
+
+- `/o/<empresa>/reportes`: los ve un administrador (áreas no confidenciales) y cada responsable (sus áreas). Atender un área no basta.
+- Creados y resueltos dependen del periodo, cortado en la zona horaria de la empresa. Abiertos y fuera de tiempo son los del momento.
+- El cumplimiento se calcula sobre los tickets resueltos en el periodo que tenían límite. El tiempo de resolución es la mediana: en horas laborales, o naturales si la empresa no mide tiempos.
+- Cada ticket cuenta para quien lo tiene asignado, y un ticket reabierto deja de contar como resuelto.

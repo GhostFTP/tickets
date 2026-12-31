@@ -40,7 +40,7 @@ const isStaffArea = sql<boolean>`${tickets.areaId} in (select staff_area_ids())`
 const slaEnabled = (orgId: string) =>
   sql`exists (select 1 from ${slaSettings} where ${slaSettings.organizationId} = ${orgId} and ${slaSettings.enabled})`;
 
-const isOverdue = and(
+export const isOverdue = and(
   inArray(tickets.status, ACTIVE_STATUSES),
   or(
     sql`${ticketSla.resolutionDueAt} <= now()`,

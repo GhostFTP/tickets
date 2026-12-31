@@ -16,7 +16,8 @@
     "test:e2e": "playwright test",
     "worker": "tsx --env-file=.env.local src/worker/index.mts",
     "mail": "mailpit --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025",
-    "dev:all": "concurrently --kill-others --names web,correo,buzon npm:dev npm:worker npm:mail"
+    "dev:all": "concurrently --kill-others --names web,correo,buzon npm:dev npm:worker npm:mail",
+    "db:seed": "tsx --env-file=.env.local scripts/seed.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.32",
