@@ -16,7 +16,9 @@ export type Priority = keyof typeof PRIORITY_LABELS;
 
 export const STATUSES = Object.keys(STATUS_LABELS) as [Status, ...Status[]];
 export const PRIORITIES = Object.keys(PRIORITY_LABELS) as [Priority, ...Priority[]];
-export const OPEN_STATUSES: Status[] = ["pending_approval", "new", "in_progress", "waiting"];
+/** Los que ya se pueden atender. */
+export const ACTIVE_STATUSES: Status[] = ["new", "in_progress", "waiting"];
+export const OPEN_STATUSES: Status[] = ["pending_approval", ...ACTIVE_STATUSES];
 
 const STAFF: Partial<Record<Status, Status[]>> = {
   new: ["in_progress"],

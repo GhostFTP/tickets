@@ -1,11 +1,23 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "@/db/client";
-import { areaMembers, areas, categories, comments, ticketEvents, tickets, users } from "@/db/schema";
+import {
+  approvals,
+  areaMembers,
+  areas,
+  attachments,
+  categories,
+  comments,
+  ticketEvents,
+  tickets,
+  users,
+} from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { UserError } from "@/lib/errors";
 import type { Role } from "@/lib/permissions";
+import { recordAttachments, withStoredFiles } from "@/modules/attachments/service";
 import {
+  ACTIVE_STATUSES,
   canAssign,
   nextStatuses,
   OPEN_STATUSES,
@@ -30,10 +42,17 @@ export function listTicketOptions(orgId: string, userId: string) {
         areaId: areas.id,
         area: areas.name,
         isConfidential: areas.isConfidential,
+        requiresApproval: categories.requiresApproval,
       })
       .from(categories)
       .innerJoin(areas, eq(areas.id, categories.areaId))
-      .where(and(eq(areas.organizationId, orgId), eq(areas.isActive, true), eq(categories.isActive, true)))
+      .where(
+        and(
+          eq(areas.organizationId, orgId),
+          eq(areas.isActive, true),
+          eq(categories.isActive, true),
+        ),
+      )
       .orderBy(asc(areas.name), asc(categories.name)),
   );
 }
@@ -42,33 +61,42 @@ export function createTicket(
   orgId: string,
   userId: string,
   input: { categoryId: string; title: string; description: string; priority: Priority },
+  files: File[] = [],
 ): Promise<number> {
-  return withTenant(orgId, userId, async (tx) => {
-    const [category] = await tx
-      .select({ areaId: categories.areaId })
-      .from(categories)
-      .innerJoin(areas, eq(areas.id, categories.areaId))
-      .where(
-        and(
-          eq(categories.id, input.categoryId),
-          eq(categories.organizationId, orgId),
-          eq(categories.isActive, true),
-          eq(areas.isActive, true),
-        ),
+  return withStoredFiles(orgId, files, (stored) =>
+    withTenant(orgId, userId, async (tx) => {
+      const [category] = await tx
+        .select({ areaId: categories.areaId })
+        .from(categories)
+        .innerJoin(areas, eq(areas.id, categories.areaId))
+        .where(
+          and(
+            eq(categories.id, input.categoryId),
+            eq(categories.organizationId, orgId),
+            eq(categories.isActive, true),
+            eq(areas.isActive, true),
+          ),
+        );
+      if (!category) throw new UserError("Esa categoría ya no está disponible. Elige otra.");
+      const [ticket] = await tx
+        .insert(tickets)
+        .values({ ...input, areaId: category.areaId, organizationId: orgId, requesterId: userId })
+        .returning({ id: tickets.id, number: tickets.number });
+      await recordAttachments(
+        tx,
+        { organizationId: orgId, ticketId: ticket.id, uploadedBy: userId },
+        stored,
       );
-    if (!category) throw new UserError("Esa categoría ya no está disponible. Elige otra.");
-    const [ticket] = await tx
-      .insert(tickets)
-      .values({ ...input, areaId: category.areaId, organizationId: orgId, requesterId: userId })
-      .returning({ number: tickets.number });
-    return ticket.number;
-  });
+      return ticket.number;
+    }),
+  );
 }
 
 export type TicketFilter = {
   /** `mine`: los que pidió. `staff`: los de las áreas que atiende. */
   scope: "mine" | "staff";
-  status?: Status | "open";
+  /** `active`: abiertos que ya no esperan aprobación. */
+  status?: Status | "open" | "active";
   areaId?: string;
   priority?: Priority;
   assignee?: "me" | "none";
@@ -83,7 +111,10 @@ export function listTickets(orgId: string, userId: string, filter: TicketFilter)
     eq(tickets.organizationId, orgId),
     filter.scope === "mine" ? eq(tickets.requesterId, userId) : isStaffArea,
     filter.status === "open" ? inArray(tickets.status, OPEN_STATUSES) : undefined,
-    filter.status && filter.status !== "open" ? eq(tickets.status, filter.status) : undefined,
+    filter.status === "active" ? inArray(tickets.status, ACTIVE_STATUSES) : undefined,
+    filter.status && filter.status !== "open" && filter.status !== "active"
+      ? eq(tickets.status, filter.status)
+      : undefined,
     filter.areaId ? eq(tickets.areaId, filter.areaId) : undefined,
     filter.priority ? eq(tickets.priority, filter.priority) : undefined,
     filter.assignee === "me" ? eq(tickets.assigneeId, userId) : undefined,
@@ -148,7 +179,10 @@ async function loadTicket(
     .from(tickets)
     .innerJoin(areas, eq(areas.id, tickets.areaId))
     .innerJoin(categories, eq(categories.id, tickets.categoryId))
-    .leftJoin(areaMembers, and(eq(areaMembers.areaId, tickets.areaId), eq(areaMembers.userId, userId)))
+    .leftJoin(
+      areaMembers,
+      and(eq(areaMembers.areaId, tickets.areaId), eq(areaMembers.userId, userId)),
+    )
     .where(and(eq(tickets.organizationId, orgId), eq(tickets.number, number)));
   const [row] = lock ? await query.for("update", { of: tickets }) : await query;
   if (!row) return null;
@@ -231,6 +265,34 @@ export function getTicket(orgId: string, userId: string, number: number) {
       .where(inArray(users.id, [...personIds]));
     const nameOf = (id: string | null) => people.find((p) => p.id === id)?.name ?? null;
 
+    const files = await tx
+      .select({
+        id: attachments.id,
+        commentId: attachments.commentId,
+        fileName: attachments.fileName,
+        contentType: attachments.contentType,
+        size: attachments.size,
+      })
+      .from(attachments)
+      .where(eq(attachments.ticketId, ticket.id))
+      .orderBy(asc(attachments.createdAt), asc(attachments.fileName));
+    const [decision] = await tx
+      .select({
+        decision: approvals.decision,
+        reason: approvals.reason,
+        decidedBy: users.name,
+        decidedAt: approvals.decidedAt,
+      })
+      .from(approvals)
+      .innerJoin(users, eq(users.id, approvals.decidedBy))
+      .where(eq(approvals.ticketId, ticket.id))
+      .orderBy(desc(approvals.decidedAt))
+      .limit(1);
+    const { rows: allowed } = await tx.execute<{ approve: boolean; move: boolean }>(
+      sql`select can_approve(${ticket.id}) as approve, can_move_ticket(${ticket.id}) as move`,
+    );
+
+    const isActive = ACTIVE_STATUSES.includes(ticket.status);
     const isOpen = OPEN_STATUSES.includes(ticket.status);
     return {
       ticket,
@@ -238,7 +300,14 @@ export function getTicket(orgId: string, userId: string, number: number) {
       category,
       requester: nameOf(ticket.requesterId)!,
       assignee: nameOf(ticket.assigneeId),
-      comments: ticketComments,
+      files: files.filter((f) => !f.commentId),
+      comments: ticketComments.map((c) => ({
+        ...c,
+        files: files.filter((f) => f.commentId === c.id),
+      })),
+      decision: decision ?? null,
+      canApprove: allowed[0].approve,
+      canMove: allowed[0].move,
       events: events.map((e) =>
         e.type === "assignee"
           ? { ...e, fromValue: nameOf(e.fromValue), toValue: nameOf(e.toValue) }
@@ -248,9 +317,10 @@ export function getTicket(orgId: string, userId: string, number: number) {
       isStaff: access.isStaff,
       transitions: nextStatuses(ticket.status, access.isStaff),
       canComment: ticket.status !== "closed" && ticket.status !== "rejected",
-      canTake: isOpen && access.isMember && ticket.assigneeId === null,
-      canRelease: isOpen && ticket.assigneeId === userId,
-      assignable: isOpen && access.canAssignOthers ? await listAreaMembers(tx, ticket.areaId) : null,
+      canTake: isActive && access.isMember && ticket.assigneeId === null,
+      canRelease: isActive && ticket.assigneeId === userId,
+      assignable:
+        isActive && access.canAssignOthers ? await listAreaMembers(tx, ticket.areaId) : null,
     };
   });
 }
@@ -262,7 +332,11 @@ export async function assignTicket(
   assigneeId: string | null,
 ) {
   await changeTicket(orgId, userId, number, async (tx, { ticket, access }) => {
-    if (!OPEN_STATUSES.includes(ticket.status)) throw new UserError("El ticket ya no está abierto.");
+    if (ticket.status === "pending_approval") {
+      throw new UserError("El ticket todavía espera aprobación.");
+    }
+    if (!OPEN_STATUSES.includes(ticket.status))
+      throw new UserError("El ticket ya no está abierto.");
     if (!canAssign(access, assigneeId)) {
       throw new UserError(
         access.isMember && ticket.assigneeId && assigneeId === userId
@@ -315,7 +389,8 @@ export async function changePriority(
 ) {
   await changeTicket(orgId, userId, number, async (tx, { ticket, access }) => {
     if (!access.isStaff) throw new UserError("No tienes permiso para cambiar la prioridad.");
-    if (!OPEN_STATUSES.includes(ticket.status)) throw new UserError("El ticket ya no está abierto.");
+    if (!OPEN_STATUSES.includes(ticket.status))
+      throw new UserError("El ticket ya no está abierto.");
     await tx.update(tickets).set({ priority }).where(eq(tickets.id, ticket.id));
   });
 }
@@ -325,20 +400,85 @@ export async function addComment(
   userId: string,
   number: number,
   input: { body: string; isInternal: boolean },
+  files: File[] = [],
 ) {
-  await changeTicket(orgId, userId, number, async (tx, { ticket, access }) => {
-    if (ticket.status === "closed" || ticket.status === "rejected") {
-      throw new UserError("El ticket está cerrado y ya no admite comentarios.");
+  await withStoredFiles(orgId, files, (stored) =>
+    changeTicket(orgId, userId, number, async (tx, { ticket, access }) => {
+      if (ticket.status === "closed" || ticket.status === "rejected") {
+        throw new UserError("El ticket está cerrado y ya no admite comentarios.");
+      }
+      if (input.isInternal && !access.isStaff) {
+        throw new UserError("Solo el equipo que atiende puede escribir notas internas.");
+      }
+      const [comment] = await tx
+        .insert(comments)
+        .values({ ...input, organizationId: orgId, ticketId: ticket.id, authorId: userId })
+        .returning({ id: comments.id });
+      await recordAttachments(
+        tx,
+        { organizationId: orgId, ticketId: ticket.id, commentId: comment.id, uploadedBy: userId },
+        stored,
+      );
+      // La respuesta que se esperaba ya llegó.
+      if (ticket.status === "waiting" && ticket.requesterId === userId && !input.isInternal) {
+        await tx.update(tickets).set({ status: "in_progress" }).where(eq(tickets.id, ticket.id));
+      }
+    }),
+  );
+}
+
+export async function decideApproval(
+  orgId: string,
+  userId: string,
+  number: number,
+  input: { decision: "approved" | "rejected"; reason: string },
+) {
+  await changeTicket(orgId, userId, number, async (tx, { ticket }) => {
+    if (ticket.status !== "pending_approval") {
+      throw new UserError("Esta solicitud ya no espera aprobación. Recarga la página.");
     }
-    if (input.isInternal && !access.isStaff) {
-      throw new UserError("Solo el equipo que atiende puede escribir notas internas.");
+    if (ticket.requesterId === userId)
+      throw new UserError("No puedes decidir sobre tu propia solicitud.");
+    const { rows } = await tx.execute<{ ok: boolean }>(sql`select can_approve(${ticket.id}) as ok`);
+    if (!rows[0].ok) throw new UserError("Solo un responsable del área puede decidir.");
+    if (input.decision === "rejected" && !input.reason) {
+      throw new UserError("Escribe el motivo del rechazo.");
     }
+    // Un trigger cambia el estado del ticket.
     await tx
-      .insert(comments)
-      .values({ ...input, organizationId: orgId, ticketId: ticket.id, authorId: userId });
-    // La respuesta que se esperaba ya llegó.
-    if (ticket.status === "waiting" && ticket.requesterId === userId && !input.isInternal) {
-      await tx.update(tickets).set({ status: "in_progress" }).where(eq(tickets.id, ticket.id));
-    }
+      .insert(approvals)
+      .values({ ...input, organizationId: orgId, ticketId: ticket.id, decidedBy: userId });
+  });
+}
+
+/** Cambia la categoría y, con ella, el área. Devuelve si la persona aún puede ver el ticket. */
+export function moveTicket(
+  orgId: string,
+  userId: string,
+  number: number,
+  categoryId: string,
+): Promise<boolean> {
+  return changeTicket(orgId, userId, number, async (tx, { ticket }) => {
+    const { rows } = await tx.execute<{ ok: boolean }>(
+      sql`select can_move_ticket(${ticket.id}) as ok`,
+    );
+    if (!rows[0].ok) throw new UserError("No tienes permiso para mover este ticket.");
+    if (ticket.categoryId === categoryId)
+      throw new UserError("El ticket ya está en esa categoría.");
+    const [target] = await tx
+      .select({ id: categories.id })
+      .from(categories)
+      .innerJoin(areas, eq(areas.id, categories.areaId))
+      .where(
+        and(
+          eq(categories.id, categoryId),
+          eq(categories.organizationId, orgId),
+          eq(categories.isActive, true),
+          eq(areas.isActive, true),
+        ),
+      );
+    if (!target) throw new UserError("Esa categoría ya no está disponible. Elige otra.");
+    await tx.execute(sql`select move_ticket(${ticket.id}, ${categoryId})`);
+    return (await tx.$count(tickets, eq(tickets.id, ticket.id))) > 0;
   });
 }

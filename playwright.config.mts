@@ -1,4 +1,6 @@
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
@@ -23,6 +25,7 @@ export default defineConfig({
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
       BETTER_AUTH_SECRET: "secreto-solo-para-pruebas-0123456789",
       BETTER_AUTH_URL: baseURL,
+      STORAGE_DIR: path.join(tmpdir(), "tickets-e2e-storage"),
     },
   },
 });

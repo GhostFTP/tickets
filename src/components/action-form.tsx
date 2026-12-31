@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import type { ActionResult } from "@/lib/action";
 import { Button } from "./ui";
@@ -24,7 +25,13 @@ export function ActionForm({ action, submitLabel, variant, confirm, className, c
     const form = event.currentTarget;
     const data = new FormData(form);
     startTransition(async () => {
-      const next = (await action(data)) ?? {};
+      let next: ActionResult;
+      try {
+        next = (await action(data)) ?? {};
+      } catch (error) {
+        unstable_rethrow(error);
+        next = { error: "No se pudo completar. Revisa tu conexión e inténtalo de nuevo." };
+      }
       setResult(next);
       if (next.link || next.reset) form.reset();
     });

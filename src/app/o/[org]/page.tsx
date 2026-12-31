@@ -10,10 +10,12 @@ export default async function OrganizationHome({ params }: PageProps<"/o/[org]">
   const isStaff = myAreas.length > 0 || can(org.role, "areas:manage");
   const recent = (filter: Parameters<typeof listTickets>[2]) =>
     listTickets(org.id, user.id, { ...filter, pageSize: 5 });
-  const [mine, assigned, unassigned] = await Promise.all([
+  const decides = myAreas.some((a) => a.isManager) || can(org.role, "areas:manage");
+  const [mine, assigned, unassigned, pending] = await Promise.all([
     recent({ scope: "mine" }),
-    isStaff ? recent({ scope: "staff", status: "open", assignee: "me" }) : null,
-    isStaff ? recent({ scope: "staff", status: "open", assignee: "none" }) : null,
+    isStaff ? recent({ scope: "staff", status: "active", assignee: "me" }) : null,
+    isStaff ? recent({ scope: "staff", status: "active", assignee: "none" }) : null,
+    decides ? recent({ scope: "staff", status: "pending_approval" }) : null,
   ]);
 
   return (
@@ -33,6 +35,12 @@ export default async function OrganizationHome({ params }: PageProps<"/o/[org]">
         </div>
         <LinkButton href={`/o/${org.slug}/tickets/nuevo`}>Nuevo ticket</LinkButton>
       </div>
+      {pending && pending.tickets.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">Esperan aprobación</h2>
+          <TicketList slug={org.slug} tickets={pending.tickets} empty="" />
+        </section>
+      )}
       {unassigned && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Sin asignar</h2>

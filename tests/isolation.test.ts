@@ -22,11 +22,19 @@ beforeAll(async () => {
       [org.id, admin.id],
     );
     const { rows } = await owner.query(
-      "insert into tickets (organization_id, area_id, category_id, title, description, requester_id) select organization_id, area_id, id, 'Prueba', 'Prueba', $2 from categories where organization_id = $1 limit 1 returning id",
+      "insert into tickets (organization_id, area_id, category_id, title, description, requester_id) select organization_id, area_id, id, 'Prueba', 'Prueba', $2 from categories where organization_id = $1 and requires_approval limit 1 returning id",
       [org.id, admin.id],
     );
     await owner.query(
       "insert into comments (organization_id, ticket_id, author_id, body) values ($1, $2, $3, 'Prueba')",
+      [org.id, rows[0].id, admin.id],
+    );
+    await owner.query(
+      "insert into approvals (organization_id, ticket_id, decided_by, decision) values ($1, $2, $3, 'approved')",
+      [org.id, rows[0].id, admin.id],
+    );
+    await owner.query(
+      "insert into attachments (organization_id, ticket_id, uploaded_by, file_name, content_type, size, storage_key) values ($1::uuid, $2, $3, 'a.txt', 'text/plain', 1, $1::uuid::text)",
       [org.id, rows[0].id, admin.id],
     );
   }

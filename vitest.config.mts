@@ -19,6 +19,7 @@ export default defineConfig({
       DATABASE_URL: process.env.TEST_DATABASE_URL,
       BETTER_AUTH_SECRET: "secreto-solo-para-pruebas-0123456789",
       BETTER_AUTH_URL: "http://localhost:3123",
+      STORAGE_DIR: "test-results/storage-unit",
     },
   },
 });

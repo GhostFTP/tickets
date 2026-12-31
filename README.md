@@ -51,3 +51,9 @@ La app queda en http://localhost:3000.
 - Los ve quien los pidió y quien atiende su área. Un administrador ve los de todas las áreas no confidenciales.
 - Estados: Nuevo → En progreso ⇄ En espera del solicitante → Resuelto → Cerrado. Las reglas están en `src/modules/tickets/rules.ts`.
 - El folio, las fechas y el historial los escribe la base (`drizzle/0005_tickets_rls.sql`); la app no puede alterar el historial.
+
+## Aprobaciones y adjuntos
+
+- Un ticket en una categoría que requiere aprobación inicia pendiente. Decide un responsable del área, nunca quien pidió. Un administrador suple solo si no hay otro responsable y el área no es confidencial.
+- Los adjuntos se guardan en `storage/` (o `STORAGE_DIR`), fuera de Git, y se descargan por `/o/<empresa>/archivos/<id>` con la misma visibilidad que el ticket. Incluye esa carpeta en los respaldos.
+- Los tipos y límites están en `src/modules/attachments/limits.ts`.

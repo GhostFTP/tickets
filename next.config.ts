@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Los adjuntos suman hasta 25 MB (src/modules/attachments/limits.ts).
+    serverActions: { bodySizeLimit: "26mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

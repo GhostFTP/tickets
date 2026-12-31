@@ -18,7 +18,6 @@ import { memberships } from "./organizations";
 
 const date = (name: string) => timestamp(name, { withTimezone: true });
 
-// pending_approval y rejected se usarán con las aprobaciones (etapa 4).
 export const ticketStatus = pgEnum("ticket_status", [
   "pending_approval",
   "new",
@@ -97,7 +96,73 @@ export const comments = pgTable(
       columns: [t.organizationId, t.authorId],
       foreignColumns: [memberships.organizationId, memberships.userId],
     }),
+    unique("comments_id_ticket_unique").on(t.id, t.ticketId),
     index("comments_ticket_idx").on(t.ticketId, t.createdAt),
+  ],
+).enableRLS();
+
+// Una fila por decisión. Insertarla es lo que aprueba o rechaza el ticket (trigger).
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    ticketId: uuid("ticket_id").notNull(),
+    decision: text("decision", { enum: ["approved", "rejected"] }).notNull(),
+    reason: text("reason").notNull().default(""),
+    decidedBy: uuid("decided_by").notNull(),
+    decidedAt: date("decided_at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "approvals_ticket_fk",
+      columns: [t.ticketId, t.organizationId],
+      foreignColumns: [tickets.id, tickets.organizationId],
+    }),
+    foreignKey({
+      name: "approvals_decided_by_fk",
+      columns: [t.organizationId, t.decidedBy],
+      foreignColumns: [memberships.organizationId, memberships.userId],
+    }),
+    index("approvals_ticket_idx").on(t.ticketId),
+    check("approvals_decision", sql`${t.decision} in ('approved', 'rejected')`),
+    check("approvals_reason", sql`${t.decision} <> 'rejected' or length(trim(${t.reason})) > 0`),
+  ],
+).enableRLS();
+
+// Solo los datos del archivo; el contenido está en el almacenamiento (modules/attachments/storage.ts).
+export const attachments = pgTable(
+  "attachments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull(),
+    ticketId: uuid("ticket_id").notNull(),
+    // Nulo si llegó con la descripción. Si es de una nota interna, hereda su visibilidad.
+    commentId: uuid("comment_id"),
+    uploadedBy: uuid("uploaded_by").notNull(),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    storageKey: text("storage_key").notNull().unique(),
+    createdAt: date("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "attachments_ticket_fk",
+      columns: [t.ticketId, t.organizationId],
+      foreignColumns: [tickets.id, tickets.organizationId],
+    }),
+    foreignKey({
+      name: "attachments_comment_fk",
+      columns: [t.commentId, t.ticketId],
+      foreignColumns: [comments.id, comments.ticketId],
+    }),
+    foreignKey({
+      name: "attachments_uploaded_by_fk",
+      columns: [t.organizationId, t.uploadedBy],
+      foreignColumns: [memberships.organizationId, memberships.userId],
+    }),
+    index("attachments_ticket_idx").on(t.ticketId),
   ],
 ).enableRLS();
 
@@ -110,7 +175,7 @@ export const ticketEvents = pgTable(
     ticketId: uuid("ticket_id").notNull(),
     // Nulo cuando el cambio no lo hizo una persona.
     actorId: uuid("actor_id"),
-    type: text("type", { enum: ["created", "status", "priority", "assignee"] }).notNull(),
+    type: text("type", { enum: ["created", "status", "priority", "assignee", "category", "approval"] }).notNull(),
     fromValue: text("from_value"),
     toValue: text("to_value"),
     createdAt: date("created_at").notNull().default(sql`clock_timestamp()`),
@@ -122,6 +187,6 @@ export const ticketEvents = pgTable(
       foreignColumns: [tickets.id, tickets.organizationId],
     }),
     index("ticket_events_ticket_idx").on(t.ticketId, t.createdAt),
-    check("ticket_events_type", sql`${t.type} in ('created', 'status', 'priority', 'assignee')`),
+    check("ticket_events_type", sql`${t.type} in ('created', 'status', 'priority', 'assignee', 'category', 'approval')`),
   ],
 ).enableRLS();
