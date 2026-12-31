@@ -7,6 +7,7 @@ Sistema de tickets para dar servicio interno en varias empresas desde una sola i
 ## Contenido
 
 - [Funciones](#funciones)
+- [Pantallas](#pantallas)
 - [Requisitos](#requisitos)
 - [Instalación](#instalación)
 - [Primeros pasos](#primeros-pasos)
@@ -32,9 +33,29 @@ Sistema de tickets para dar servicio interno en varias empresas desde una sola i
 - **Reportes** por periodo, área y persona.
 - **Acceso por invitación** y recuperación de contraseña.
 
-| Ticket | Configuración de tiempos |
+## Pantallas
+
+Todas usan datos ficticios.
+
+| Inicio de un responsable | Lista de tickets |
 |---|---|
-| ![Detalle de un ticket](docs/img/ticket.png) | ![Configuración de tiempos de atención](docs/img/configuracion.png) |
+| ![Inicio con tickets por aprobar, sin asignar y asignados](docs/img/inicio.png) | ![Lista de tickets con filtros y vencimientos](docs/img/tickets.png) |
+
+| Nuevo ticket | Ticket en atención |
+|---|---|
+| ![Formulario para crear un ticket](docs/img/nuevo-ticket.png) | ![Detalle de un ticket con comentarios y una nota interna](docs/img/ticket.png) |
+
+| Compra por aprobar | Área |
+|---|---|
+| ![Solicitud de compra con cotización adjunta y botón para aprobar](docs/img/aprobacion.png) | ![Integrantes, categorías y tiempos de un área](docs/img/area.png) |
+
+| Personas | Configuración de tiempos |
+|---|---|
+| ![Invitaciones y roles de los miembros](docs/img/personas.png) | ![Configuración de tiempos de atención](docs/img/configuracion.png) |
+
+También se adapta al teléfono:
+
+<img src="docs/img/movil.png" alt="Pantalla de inicio en un teléfono" width="300">
 
 ## Requisitos
 
