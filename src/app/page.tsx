@@ -1,26 +1,39 @@
-import { Suspense } from "react";
-import { connection } from "next/server";
-import { isDatabaseReady } from "@/db/health";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Header } from "@/components/header";
+import { requireUser } from "@/lib/session";
+import { listMyOrganizations } from "@/modules/members/service";
+import { isPlatformAdmin } from "@/modules/platform/service";
 
-async function DatabaseStatus() {
-  await connection();
-  return (await isDatabaseReady())
-    ? "Base de datos conectada."
-    : "Sin conexión a la base de datos. Ejecuta npm run db:setup y reinicia el servidor.";
-}
+export default async function Home() {
+  const user = await requireUser();
+  const [orgs, admin] = await Promise.all([listMyOrganizations(user.id), isPlatformAdmin(user.id)]);
 
-export default function Home() {
+  if (admin && orgs.length === 0) redirect("/plataforma");
+  if (!admin && orgs.length === 1 && orgs[0].status === "active") redirect(`/o/${orgs[0].slug}`);
+
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-6 py-16">
-      <h1 className="text-3xl font-semibold tracking-tight">Tickets</h1>
-      <p className="text-lg opacity-80">
-        Solicitudes de IT, Mantenimiento, Recursos Humanos y Compras en un solo lugar.
-      </p>
-      <p role="status" className="rounded-md border border-current/20 px-4 py-3">
-        <Suspense fallback="Comprobando la base de datos…">
-          <DatabaseStatus />
-        </Suspense>
-      </p>
-    </main>
+    <>
+      <Header title="Tickets" userName={user.name}>
+        {admin && <Link href="/plataforma">Plataforma</Link>}
+      </Header>
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 py-10">
+        <h1 className="text-2xl font-semibold">Tus empresas</h1>
+        {orgs.length === 0 && <p>Todavía no perteneces a ninguna empresa. Pide una invitación a tu administrador.</p>}
+        <ul className="flex flex-col gap-2">
+          {orgs.map((org) => (
+            <li key={org.id} className="rounded-lg border border-line bg-surface">
+              {org.status === "active" ? (
+                <Link href={`/o/${org.slug}`} className="block p-4 font-medium">
+                  {org.name}
+                </Link>
+              ) : (
+                <p className="p-4 text-muted">{org.name} (acceso suspendido)</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </main>
+    </>
   );
 }

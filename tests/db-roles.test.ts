@@ -1,10 +1,6 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-if (!process.env.TEST_DATABASE_URL || !process.env.TEST_MIGRATION_DATABASE_URL) {
-  throw new Error('Falta la base de pruebas. Ejecuta "npm run db:setup".');
-}
-
 // La separación entre empresas depende de que la app use un rol sin privilegios.
 const app = new Client({ connectionString: process.env.TEST_DATABASE_URL });
 const owner = new Client({ connectionString: process.env.TEST_MIGRATION_DATABASE_URL });

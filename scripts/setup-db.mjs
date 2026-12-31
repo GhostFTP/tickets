@@ -3,9 +3,9 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline";
-import { Writable } from "node:stream";
 import pg from "pg";
+import { migrateDatabase } from "./lib/migrate.mjs";
+import { ask } from "./lib/prompt.mjs";
 
 const OWNER = "tickets_owner";
 const APP = "tickets_app";
@@ -15,26 +15,6 @@ const host = process.env.PGHOST ?? "127.0.0.1";
 const port = Number(process.env.PGPORT ?? 5432);
 const user = process.env.PGUSER ?? "postgres";
 const envFile = path.join(import.meta.dirname, "..", ".env.local");
-
-function askHidden(question) {
-  if (!process.stdin.isTTY) {
-    throw new Error("Ejecuta este comando en una terminal normal para escribir la contraseña.");
-  }
-  process.stdout.write(question);
-  const silent = new Writable({ write: (_chunk, _encoding, done) => done() });
-  const rl = createInterface({ input: process.stdin, output: silent, terminal: true });
-  return new Promise((resolve, reject) => {
-    rl.on("SIGINT", () => {
-      rl.close();
-      reject(new Error("Cancelado."));
-    });
-    rl.question("", (answer) => {
-      rl.close();
-      process.stdout.write("\n");
-      resolve(answer);
-    });
-  });
-}
 
 async function withClient(config, fn) {
   const client = new pg.Client({ host, port, connectionTimeoutMillis: 5000, ...config });
@@ -63,8 +43,12 @@ async function ensureDatabase(client, name) {
   await client.query(`grant connect on database ${name} to ${APP}`);
 }
 
-function saveEnv(values) {
+function saveEnv(values, defaults) {
   const lines = existsSync(envFile) ? readFileSync(envFile, "utf8").split(/\r?\n/) : [];
+  const existing = new Set(lines.map((line) => line.split("=")[0].trim()));
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!existing.has(key)) lines.push(`${key}=${value}`);
+  }
   const kept = lines.filter((line) => !(line.split("=")[0].trim() in values));
   while (kept.at(-1) === "") kept.pop();
   const added = Object.entries(values).map(([key, value]) => `${key}=${value}`);
@@ -73,7 +57,7 @@ function saveEnv(values) {
 
 async function main() {
   const password =
-    process.env.PGPASSWORD ?? (await askHidden(`Contraseña de PostgreSQL para "${user}": `));
+    process.env.PGPASSWORD ?? (await ask(`Contraseña de PostgreSQL para "${user}": `, { hidden: true }));
   const ownerPassword = randomBytes(24).toString("hex");
   const appPassword = randomBytes(24).toString("hex");
 
@@ -89,6 +73,10 @@ async function main() {
     MIGRATION_DATABASE_URL: url(OWNER, ownerPassword, DATABASES.dev),
     TEST_DATABASE_URL: url(APP, appPassword, DATABASES.test),
     TEST_MIGRATION_DATABASE_URL: url(OWNER, ownerPassword, DATABASES.test),
+  }, {
+    // Se conservan si ya existen: cambiar el secreto cierra todas las sesiones.
+    BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
+    BETTER_AUTH_URL: "http://localhost:3000",
   });
 
   // Las tablas que cree el dueño en el futuro serán utilizables por la app.
@@ -102,6 +90,9 @@ async function main() {
       );
     });
   }
+
+  await migrateDatabase(url(OWNER, ownerPassword, DATABASES.dev));
+  await migrateDatabase(url(OWNER, ownerPassword, DATABASES.test));
 
   console.log("Listo: bases tickets_dev y tickets_test creadas; conexiones guardadas en .env.local.");
 }

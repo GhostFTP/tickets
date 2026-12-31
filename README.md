@@ -9,10 +9,13 @@ Requiere Node 26 y PostgreSQL 17.
 ```
 npm install
 npm run db:setup
+npm run admin:create
 npm run dev
 ```
 
-`db:setup` pide la contraseña del usuario `postgres`, crea las bases `tickets_dev` y `tickets_test` y guarda las conexiones en `.env.local`. Repetirlo no borra datos.
+`db:setup` pide la contraseña del usuario `postgres`, crea las bases `tickets_dev` y `tickets_test`, aplica las migraciones y guarda las conexiones en `.env.local`. Repetirlo no borra datos.
+
+`admin:create` crea la cuenta de super admin. Si el correo ya existe, cambia su contraseña y cierra sus sesiones.
 
 La app queda en http://localhost:3000.
 
@@ -22,6 +25,9 @@ La app queda en http://localhost:3000.
 |---|---|
 | `npm run dev` | Servidor de desarrollo |
 | `npm test` | Pruebas (necesitan la base de pruebas) |
+| `npm run test:e2e` | Recorrido en navegador; antes, `npx playwright install chromium` y `npm run build` |
+| `npm run db:generate` | Genera una migración a partir de `src/db/schema` |
+| `npm run db:migrate` | Aplica las migraciones pendientes |
 | `npm run lint` | Revisión de estilo y errores comunes |
 | `npm run typecheck` | Revisión de tipos |
 | `npm run build` | Compilación de producción |
@@ -30,3 +36,10 @@ La app queda en http://localhost:3000.
 
 - `tickets_owner`: dueño de las tablas; solo para migraciones.
 - `tickets_app`: el que usa la app; no puede saltarse Row-Level Security.
+
+## Acceso y aislamiento
+
+- No hay registro público. El super admin registra a cada cliente en `/plataforma` e invita a su administrador; este invita a su equipo en `/o/<empresa>/personas`.
+- El super admin no ve a los miembros ni los datos de las empresas.
+- Todo acceso a datos de una empresa pasa por `withTenant` (`src/db/tenant.ts`).
+- Una tabla nueva de negocio necesita `organization_id`, RLS activado y una política con `organization_id = (select current_org_id())`. Hay una prueba que falla si una tabla no tiene RLS.

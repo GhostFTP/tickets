@@ -8,7 +8,7 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Tickets",
+  title: { default: "Tickets", template: "%s · Tickets" },
   description: "Solicitudes de soporte y servicios internos",
 };
 

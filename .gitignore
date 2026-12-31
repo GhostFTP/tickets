@@ -45,3 +45,7 @@ next-env.d.ts
 
 # archivos adjuntos locales
 /storage/
+
+# Playwright
+/test-results/
+/playwright-report/

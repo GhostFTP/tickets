@@ -1,0 +1,65 @@
+import { useId, type ComponentProps, type ReactNode } from "react";
+
+const control =
+  "min-h-11 rounded-md border border-line bg-surface px-3 py-2 text-base outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60";
+
+export function Field({ label, hint, ...props }: ComponentProps<"input"> & { label: string; hint?: string }) {
+  const hintId = useId();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium">{label}</span>
+        <input {...props} aria-describedby={hint ? hintId : undefined} className={control} />
+      </label>
+      {hint && (
+        <p id={hintId} className="text-sm text-muted">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Select({ label, children, ...props }: ComponentProps<"select"> & { label: string }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium">{label}</span>
+      <select {...props} className={control}>
+        {children}
+      </select>
+    </label>
+  );
+}
+
+export function Button({
+  variant = "primary",
+  ...props
+}: ComponentProps<"button"> & { variant?: "primary" | "secondary" }) {
+  const look =
+    variant === "primary"
+      ? "bg-accent text-on-accent hover:opacity-90"
+      : "border border-line bg-surface hover:bg-background";
+  return (
+    <button
+      {...props}
+      className={`min-h-11 rounded-md px-4 py-2 font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 ${look}`}
+    />
+  );
+}
+
+export function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function Narrow({ children }: { children: ReactNode }) {
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-5 py-12">
+      {children}
+    </main>
+  );
+}
