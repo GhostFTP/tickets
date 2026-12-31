@@ -41,5 +41,7 @@ La app queda en http://localhost:3000.
 
 - No hay registro público. El super admin registra a cada cliente en `/plataforma` e invita a su administrador; este invita a su equipo en `/o/<empresa>/personas`.
 - El super admin no ve a los miembros ni los datos de las empresas.
+- Una empresa nueva inicia con IT Support, Mantenimiento, Recursos Humanos y Compras (`drizzle/0003_areas_rls.sql`).
+- En un área confidencial con responsable, solo sus responsables cambian a los integrantes.
 - Todo acceso a datos de una empresa pasa por `withTenant` (`src/db/tenant.ts`).
 - Una tabla nueva de negocio necesita `organization_id`, RLS activado y una política con `organization_id = (select current_org_id())`. Hay una prueba que falla si una tabla no tiene RLS.

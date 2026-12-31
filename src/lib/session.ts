@@ -2,6 +2,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { isPlatformAdmin } from "@/modules/platform/service";
+import { listMyAreas } from "@/modules/areas/service";
 import { listMyOrganizations } from "@/modules/members/service";
 import { getAuth } from "./auth";
 
@@ -23,6 +24,8 @@ export async function requirePlatformAdmin() {
 }
 
 const getMyOrganizations = cache(listMyOrganizations);
+
+export const getMyAreas = cache(listMyAreas);
 
 /** Empresa de la URL. No distingue entre "no existe" y "no eres miembro". */
 export async function requireOrganization(slug: string) {

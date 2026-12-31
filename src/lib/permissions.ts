@@ -12,6 +12,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 // Lo que no aparece aquí no está permitido.
 const PERMISSIONS = {
   "members:manage": ["admin"],
+  "areas:manage": ["admin"],
 } satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

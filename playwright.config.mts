@@ -8,7 +8,11 @@ const baseURL = "http://localhost:3123";
 // Usa la compilación de producción contra la base de pruebas: ejecuta antes `npm run build`.
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "**/*.spec.mts",
+  projects: [
+    { name: "flujos", testMatch: "**/*.spec.mts", testIgnore: "**/login-limit.spec.mts" },
+    // Al final: agota los intentos de inicio de sesión y bloquearía a las demás.
+    { name: "limite", testMatch: "**/login-limit.spec.mts", dependencies: ["flujos"] },
+  ],
   globalSetup: "./e2e/global-setup.mts",
   workers: 1,
   use: { baseURL, ...devices["Desktop Chrome"], trace: "retain-on-failure" },

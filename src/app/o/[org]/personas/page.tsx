@@ -77,7 +77,7 @@ export default async function PeoplePage({ params }: PageProps<"/o/[org]/persona
                       )}
                       submitLabel={m.status === "active" ? "Quitar acceso" : "Devolver acceso"}
                       confirm={
-                        m.status === "active" ? `${m.name} ya no podrá entrar a ${org.name}. ¿Continuar?` : undefined
+                        m.status === "active" ? `${m.name} ya no podrá entrar a ${org.name} y saldrá de sus áreas. ¿Continuar?` : undefined
                       }
                     />
                   </div>

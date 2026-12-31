@@ -24,6 +24,21 @@ export const slugSchema = z
     "La dirección solo admite letras sin acento, números y guiones.",
   );
 
+const checkbox = z.literal("on").optional().transform(Boolean);
+
+export const areaSchema = z.object({
+  name: nameSchema,
+  description: z.string().trim().max(200, "La descripción debe tener máximo 200 caracteres.").default(""),
+  isConfidential: checkbox,
+  isActive: checkbox,
+});
+
+export const categorySchema = z.object({
+  name: nameSchema,
+  requiresApproval: checkbox,
+  isActive: checkbox,
+});
+
 export const roleSchema = z.enum(ROLES, { error: "Elige un rol." });
 export const idSchema = z.uuid({ error: "Solicitud no válida." });
 export const passwordSchema = z

@@ -17,8 +17,20 @@ beforeAll(async () => {
       "insert into invitations (organization_id, email, role, token_hash, invited_by, expires_at) values ($1, 'x@prueba.test', 'agent', $2, $3, now() + interval '1 day')",
       [org.id, org.id, admin.id],
     );
+    await owner.query(
+      "insert into area_members (organization_id, area_id, user_id) select organization_id, id, $2 from areas where organization_id = $1",
+      [org.id, admin.id],
+    );
   }
 });
+
+/** Incluye sola a cualquier tabla futura con organization_id. */
+async function tenantTables(): Promise<string[]> {
+  const { rows } = await owner.query(
+    "select table_name from information_schema.columns where table_schema = 'public' and column_name = 'organization_id' order by 1",
+  );
+  return rows.map((r) => r.table_name);
+}
 
 const denied = { cause: { code: "42501" } };
 
@@ -31,7 +43,7 @@ test("todas las tablas que no son de acceso tienen RLS", async () => {
 });
 
 test("sin persona ni empresa fijadas no se ve nada", async () => {
-  for (const table of ["organizations", "memberships", "invitations", "platform_admins"]) {
+  for (const table of ["organizations", "platform_admins", ...(await tenantTables())]) {
     const { rows } = await getDb().execute(sql`select * from ${sql.identifier(table)}`);
     expect(rows, table).toEqual([]);
   }
@@ -41,7 +53,7 @@ test("una empresa no lee datos de otra, aunque la consulta no filtre", async () 
   await withTenant(a.id, adminA.id, async (tx) => {
     const orgs = await tx.execute<{ id: string }>(sql`select id from organizations`);
     expect(orgs.rows.map((r) => r.id)).toEqual([a.id]);
-    for (const table of ["memberships", "invitations"]) {
+    for (const table of await tenantTables()) {
       const { rows } = await tx.execute<{ organization_id: string }>(
         sql`select organization_id from ${sql.identifier(table)}`,
       );

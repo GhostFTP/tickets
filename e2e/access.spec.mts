@@ -1,24 +1,6 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { ROOT } from "./global-setup.mjs";
-
-const PASSWORD = "clave-de-prueba";
-
-async function login(page: Page, email: string, password = PASSWORD) {
-  await page.goto("/entrar");
-  await page.getByLabel("Correo").fill(email);
-  await page.getByLabel("Contraseña").fill(password);
-  await page.getByRole("button", { name: "Iniciar sesión" }).click();
-}
-
-async function join(browser: Browser, link: string, name: string) {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(link);
-  await page.getByLabel("Tu nombre").fill(name);
-  await page.getByLabel("Contraseña").fill(PASSWORD);
-  await page.getByRole("button", { name: "Crear cuenta y entrar" }).click();
-  await expect(page.getByRole("heading", { name: `Hola, ${name}` })).toBeVisible();
-  return page;
-}
+import { expectNoOverflow, join, login, PASSWORD, registerClient } from "./helpers.mjs";
 
 test("alta de dos clientes, invitaciones y aislamiento", async ({ page, browser }) => {
   const id = Date.now().toString(36);
@@ -27,12 +9,7 @@ test("alta de dos clientes, invitaciones y aislamiento", async ({ page, browser 
 
   const links: string[] = [];
   for (const org of ["uno", "dos"]) {
-    await page.getByLabel("Nombre de la empresa").fill(`Empresa ${org} ${id}`);
-    await page.getByLabel("Dirección").fill(`${org}-${id}`);
-    await page.getByLabel("Correo de su administrador").fill(`${org}-${id}@prueba.test`);
-    await page.getByRole("button", { name: "Registrar y crear invitación" }).click();
-    await expect(page.getByText(`Empresa ${org} ${id} quedó registrada.`)).toBeVisible();
-    links.push(await page.getByLabel("Enlace de invitación").inputValue());
+    links.push(await registerClient(page, `Empresa ${org} ${id}`, `${org}-${id}`));
   }
   expect(links[0]).not.toBe(links[1]);
 
@@ -65,8 +42,7 @@ test("alta de dos clientes, invitaciones y aislamiento", async ({ page, browser 
 
   await one.screenshot({ path: "test-results/personas.png", fullPage: true });
   await one.setViewportSize({ width: 375, height: 800 });
-  const overflow = await one.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
+  await expectNoOverflow(one);
   await one.screenshot({ path: "test-results/personas-movil.png", fullPage: true });
 
   await one.getByRole("button", { name: "Salir" }).click();
@@ -82,13 +58,4 @@ test("el registro público está cerrado", async ({ request, baseURL }) => {
     data: { email: "intruso@prueba.test", name: "Intruso", password: PASSWORD },
   });
   expect(response.status()).toBe(404);
-});
-
-test("una contraseña incorrecta muestra un mensaje y los intentos se limitan", async ({ page }) => {
-  await login(page, ROOT.email, "incorrecta-1");
-  await expect(page.getByText("no son correctos")).toBeVisible();
-  await expect(async () => {
-    await page.getByRole("button", { name: "Iniciar sesión" }).click();
-    await expect(page.getByText("Demasiados intentos")).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 15000 });
 });

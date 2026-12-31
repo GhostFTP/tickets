@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { UserError } from "./errors";
 
-export type ActionResult = { error?: string; message?: string; link?: string };
+export type ActionResult = { error?: string; message?: string; link?: string; reset?: boolean };
 
 /** Convierte los errores esperados en un mensaje; los demás siguen su curso y quedan en el log. */
 export async function runAction(fn: () => Promise<ActionResult>): Promise<ActionResult> {

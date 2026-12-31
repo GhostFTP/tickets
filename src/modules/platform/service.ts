@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Tx } from "@/db/client";
+import { isUniqueViolation } from "@/db/errors";
 import { invitations, organizations, platformAdmins } from "@/db/schema";
 import { withUser } from "@/db/tenant";
 import { UserError } from "@/lib/errors";
@@ -69,11 +70,6 @@ export function inviteClientAdmin(userId: string, organizationId: string, email:
       throw new UserError("Ese correo ya tiene una invitación pendiente con otro rol.");
     }
   });
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  const cause = error instanceof Error ? error.cause : undefined;
-  return (cause as { code?: string } | undefined)?.code === "23505";
 }
 
 export async function setClientStatus(

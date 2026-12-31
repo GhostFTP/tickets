@@ -26,7 +26,7 @@ export function ActionForm({ action, submitLabel, variant, confirm, className, c
     startTransition(async () => {
       const next = (await action(data)) ?? {};
       setResult(next);
-      if (next.link) form.reset();
+      if (next.link || next.reset) form.reset();
     });
   }
 
