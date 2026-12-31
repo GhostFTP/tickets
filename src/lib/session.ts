@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { isPlatformAdmin } from "@/modules/platform/service";
 import { listMyAreas } from "@/modules/areas/service";
 import { listMyOrganizations } from "@/modules/members/service";
+import { getSlaSettings } from "@/modules/sla/service";
 import { getAuth } from "./auth";
 
 // `cache` evita repetir la consulta dentro de una misma petición.
@@ -26,6 +27,7 @@ export async function requirePlatformAdmin() {
 const getMyOrganizations = cache(listMyOrganizations);
 
 export const getMyAreas = cache(listMyAreas);
+export const getSettings = cache(getSlaSettings);
 
 /** Empresa de la URL. No distingue entre "no existe" y "no eres miembro". */
 export async function requireOrganization(slug: string) {

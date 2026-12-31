@@ -57,7 +57,7 @@ function CopyLink({ link }: { link: string }) {
   return (
     <div className="mt-2 flex flex-col gap-2 rounded-md border border-line p-3">
       <p className="text-sm">
-        Envía este enlace a la persona. Vence en 7 días y no se volverá a mostrar.
+        También se enviará por correo. El enlace vence en 7 días y no se volverá a mostrar.
       </p>
       <input
         readOnly
@@ -69,7 +69,12 @@ function CopyLink({ link }: { link: string }) {
       <Button
         type="button"
         variant="secondary"
-        onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true), () => {})}
+        onClick={() =>
+          navigator.clipboard.writeText(link).then(
+            () => setCopied(true),
+            () => {},
+          )
+        }
       >
         {copied ? "Copiado" : "Copiar enlace"}
       </Button>

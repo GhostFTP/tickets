@@ -6,8 +6,9 @@ import { AttachmentList } from "@/components/attachment-list";
 import { CategoryOptions } from "@/components/category-options";
 import { FileField } from "@/components/file-field";
 import { Checkbox, Panel, Select, TextArea } from "@/components/ui";
-import { requireOrganization } from "@/lib/session";
+import { getSettings, requireOrganization } from "@/lib/session";
 import { ticketNumberSchema } from "@/lib/validation";
+import { describeClock } from "@/modules/sla/clock";
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
@@ -31,9 +32,6 @@ import {
 export const metadata: Metadata = { title: "Ticket" };
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getTicket>>>;
-
-const formatDate = (date: Date) =>
-  date.toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" });
 
 function describeEvent(event: Detail["events"][number]): string {
   switch (event.type) {
@@ -59,6 +57,11 @@ export default async function TicketPage({ params }: PageProps<"/o/[org]/tickets
   const detail = number.success ? await getTicket(org.id, user.id, number.data) : null;
   if (!detail) notFound();
   const { ticket, area, comments, events, transitions, assignable, isStaff, decision } = detail;
+  const { timeZone } = await getSettings(org.id, user.id);
+  const formatDate = (date: Date) =>
+    date.toLocaleString("es-MX", { timeZone, dateStyle: "medium", timeStyle: "short" });
+  const sla =
+    isStaff && detail.sla ? describeClock(detail.sla, ticket.status, new Date(), timeZone) : null;
   const moveOptions = detail.canMove
     ? (await listTicketOptions(org.id, user.id)).filter((o) => o.categoryId !== ticket.categoryId)
     : [];
@@ -77,14 +80,18 @@ export default async function TicketPage({ params }: PageProps<"/o/[org]/tickets
       <div className="flex min-w-0 flex-col gap-6">
         <Panel title="Conversación">
           <ol className="flex flex-col gap-4">
-            <Message author={detail.requester} date={ticket.createdAt} body={ticket.description}>
+            <Message
+              author={detail.requester}
+              date={formatDate(ticket.createdAt)}
+              body={ticket.description}
+            >
               <AttachmentList slug={org.slug} files={detail.files} />
             </Message>
             {comments.map((c) => (
               <Message
                 key={c.id}
                 author={c.author}
-                date={c.createdAt}
+                date={formatDate(c.createdAt)}
                 body={c.body}
                 internal={c.isInternal}
               >
@@ -189,6 +196,14 @@ export default async function TicketPage({ params }: PageProps<"/o/[org]/tickets
             <dd>{detail.assignee ?? "Sin asignar"}</dd>
             <dt className="text-muted">Prioridad</dt>
             <dd>{PRIORITY_LABELS[ticket.priority]}</dd>
+            {sla && (
+              <>
+                <dt className="text-muted">Tiempo</dt>
+                <dd className={sla.tone === "danger" ? "font-medium text-danger" : ""}>
+                  {sla.text}
+                </dd>
+              </>
+            )}
             <dt className="text-muted">Creado</dt>
             <dd>{formatDate(ticket.createdAt)}</dd>
           </dl>
@@ -289,7 +304,7 @@ export default async function TicketPage({ params }: PageProps<"/o/[org]/tickets
 
 function Message(props: {
   author: string;
-  date: Date;
+  date: string;
   body: string;
   internal?: boolean;
   children?: ReactNode;
@@ -303,7 +318,7 @@ function Message(props: {
       <p className="text-sm">
         <span className="font-medium">{props.author}</span>
         {props.internal && <span className="font-medium"> · Nota interna</span>}
-        <span className="text-muted"> · {formatDate(props.date)}</span>
+        <span className="text-muted"> · {props.date}</span>
       </p>
       <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{props.body}</p>
       {props.children}

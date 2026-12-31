@@ -10,7 +10,8 @@ Requiere Node 26 y PostgreSQL 17.
 npm install
 npm run db:setup
 npm run admin:create
-npm run dev
+winget install axllent.mailpit
+npm run dev:all
 ```
 
 `db:setup` pide la contraseña del usuario `postgres`, crea las bases `tickets_dev` y `tickets_test`, aplica las migraciones y guarda las conexiones en `.env.local`. Repetirlo no borra datos.
@@ -23,7 +24,10 @@ La app queda en http://localhost:3000.
 
 | Comando | Uso |
 |---|---|
-| `npm run dev` | Servidor de desarrollo |
+| `npm run dev:all` | Web, proceso de correos y Mailpit juntos |
+| `npm run dev` | Solo la web |
+| `npm run worker` | Envía correos y revisa los tiempos límite |
+| `npm run mail` | Mailpit: recibe los correos de prueba en http://localhost:8025 |
 | `npm test` | Pruebas (necesitan la base de pruebas) |
 | `npm run test:e2e` | Recorrido en navegador; antes, `npx playwright install chromium` y `npm run build` |
 | `npm run db:generate` | Genera una migración a partir de `src/db/schema` |
@@ -57,3 +61,16 @@ La app queda en http://localhost:3000.
 - Un ticket en una categoría que requiere aprobación inicia pendiente. Decide un responsable del área, nunca quien pidió. Un administrador suple solo si no hay otro responsable y el área no es confidencial.
 - Los adjuntos se guardan en `storage/` (o `STORAGE_DIR`), fuera de Git, y se descargan por `/o/<empresa>/archivos/<id>` con la misma visibilidad que el ticket. Incluye esa carpeta en los respaldos.
 - Los tipos y límites están en `src/modules/attachments/limits.ts`.
+
+## Tiempos de atención (SLA)
+
+- El administrador los define en `/o/<empresa>/configuracion`: tiempos por prioridad, generales o propios de un área, horario, zona horaria, días festivos y aviso previo. Se pueden desactivar.
+- Un ticket guarda una copia de la configuración al crearse; los cambios solo aplican a tickets nuevos. Cambiar la prioridad o el área toma los límites vigentes y conserva el tiempo ya usado.
+- El reloj avanza en Nuevo y En progreso. Se pausa en espera del solicitante o de aprobación (`src/modules/sla/clock.ts`).
+
+## Correos
+
+- La app guarda cada correo en `email_outbox`, en la misma transacción que el cambio, y `src/worker` lo envía. Sin ese proceso no sale ningún correo ni aviso de vencimiento.
+- Tras un error reintenta hasta 6 veces. Al terminar borra el contenido y conserva destinatario y asunto.
+- Los correos de áreas confidenciales no llevan el título ni lo que se escribió.
+- En producción se requieren `SMTP_URL` y `MAIL_FROM`.

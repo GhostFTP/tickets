@@ -6,6 +6,9 @@ import { Checkbox, Field, Panel, Select } from "@/components/ui";
 import { requireOrganization } from "@/lib/session";
 import { idSchema } from "@/lib/validation";
 import { getArea } from "@/modules/areas/service";
+import { formatDuration } from "@/modules/sla/clock";
+import { getAreaTimes } from "@/modules/sla/service";
+import { PRIORITIES, PRIORITY_LABELS } from "@/modules/tickets/rules";
 import {
   addAreaMemberAction,
   createCategoryAction,
@@ -24,6 +27,10 @@ export default async function AreaPage({ params }: PageProps<"/o/[org]/areas/[ar
   const detail = await getArea(org.id, user.id, areaId);
   if (!detail) notFound();
   const { area, members, categories, candidates, canConfigure, canChangeMembers } = detail;
+
+  const sla = await getAreaTimes(org.id, user.id, areaId);
+  const duration = (minutes: number | null) =>
+    minutes ? formatDuration(minutes * 60) : "Sin límite";
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
@@ -53,7 +60,13 @@ export default async function AreaPage({ params }: PageProps<"/o/[org]/areas/[ar
                     <ActionForm
                       className="flex flex-col gap-2"
                       variant="secondary"
-                      action={setAreaManagerAction.bind(null, org.slug, area.id, m.userId, !m.isManager)}
+                      action={setAreaManagerAction.bind(
+                        null,
+                        org.slug,
+                        area.id,
+                        m.userId,
+                        !m.isManager,
+                      )}
                       submitLabel={m.isManager ? "Quitar como responsable" : "Hacer responsable"}
                     />
                     <ActionForm
@@ -129,7 +142,13 @@ export default async function AreaPage({ params }: PageProps<"/o/[org]/areas/[ar
                           submitLabel="Guardar categoría"
                           variant="secondary"
                         >
-                          <Field label="Nombre" name="name" required maxLength={100} defaultValue={c.name} />
+                          <Field
+                            label="Nombre"
+                            name="name"
+                            required
+                            maxLength={100}
+                            defaultValue={c.name}
+                          />
                           <Checkbox
                             label="Requiere aprobación"
                             name="requiresApproval"
@@ -159,11 +178,51 @@ export default async function AreaPage({ params }: PageProps<"/o/[org]/areas/[ar
           )}
         </Panel>
 
+        {sla.enabled && (
+          <Panel title="Tiempos de atención">
+            <table className="w-full text-left">
+              <thead className="text-sm text-muted">
+                <tr>
+                  <th className="py-2 font-medium">Prioridad</th>
+                  <th className="py-2 font-medium">Responder</th>
+                  <th className="py-2 font-medium">Resolver</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {PRIORITIES.toReversed().map((priority) => (
+                  <tr key={priority}>
+                    <td className="py-2">{PRIORITY_LABELS[priority]}</td>
+                    <td className="py-2">{duration(sla.times[priority].responseMinutes)}</td>
+                    <td className="py-2">{duration(sla.times[priority].resolutionMinutes)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="text-sm text-muted">
+              En horas laborales.{" "}
+              {sla.isOwn ? "Son propios de esta área." : "Son los generales de la empresa."}{" "}
+              {canConfigure && (
+                <Link href={`/o/${org.slug}/configuracion`} className="text-accent underline">
+                  Cambiar
+                </Link>
+              )}
+            </p>
+          </Panel>
+        )}
+
         {canConfigure && (
           <Panel title="Configuración">
-            <ActionForm action={updateAreaAction.bind(null, org.slug, area.id)} submitLabel="Guardar área">
+            <ActionForm
+              action={updateAreaAction.bind(null, org.slug, area.id)}
+              submitLabel="Guardar área"
+            >
               <Field label="Nombre" name="name" required maxLength={100} defaultValue={area.name} />
-              <Field label="Descripción" name="description" maxLength={200} defaultValue={area.description} />
+              <Field
+                label="Descripción"
+                name="description"
+                maxLength={200}
+                defaultValue={area.description}
+              />
               <Checkbox
                 label="Confidencial"
                 name="isConfidential"

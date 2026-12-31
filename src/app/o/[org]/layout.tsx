@@ -15,6 +15,9 @@ export default async function OrganizationLayout({ children, params }: LayoutPro
         <Link href={`/o/${org.slug}/tickets`}>Tickets</Link>
         {showAreas && <Link href={`/o/${org.slug}/areas`}>Áreas</Link>}
         {can(org.role, "members:manage") && <Link href={`/o/${org.slug}/personas`}>Personas</Link>}
+        {can(org.role, "settings:manage") && (
+          <Link href={`/o/${org.slug}/configuracion`}>Configuración</Link>
+        )}
       </Header>
       {children}
     </>

@@ -1,12 +1,13 @@
 import { TicketList } from "@/components/ticket-list";
 import { LinkButton } from "@/components/ui";
 import { can, ROLE_LABELS } from "@/lib/permissions";
-import { getMyAreas, requireOrganization } from "@/lib/session";
+import { getMyAreas, getSettings, requireOrganization } from "@/lib/session";
 import { listTickets } from "@/modules/tickets/service";
 
 export default async function OrganizationHome({ params }: PageProps<"/o/[org]">) {
   const { user, org } = await requireOrganization((await params).org);
   const myAreas = await getMyAreas(org.id, user.id);
+  const { timeZone } = await getSettings(org.id, user.id);
   const isStaff = myAreas.length > 0 || can(org.role, "areas:manage");
   const recent = (filter: Parameters<typeof listTickets>[2]) =>
     listTickets(org.id, user.id, { ...filter, pageSize: 5 });
@@ -44,13 +45,23 @@ export default async function OrganizationHome({ params }: PageProps<"/o/[org]">
       {unassigned && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Sin asignar</h2>
-          <TicketList slug={org.slug} tickets={unassigned.tickets} empty="No hay tickets sin asignar." />
+          <TicketList
+            slug={org.slug}
+            tickets={unassigned.tickets}
+            timeZone={timeZone}
+            empty="No hay tickets sin asignar."
+          />
         </section>
       )}
       {assigned && myAreas.length > 0 && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Asignados a ti</h2>
-          <TicketList slug={org.slug} tickets={assigned.tickets} empty="No tienes tickets asignados." />
+          <TicketList
+            slug={org.slug}
+            tickets={assigned.tickets}
+            timeZone={timeZone}
+            empty="No tienes tickets asignados."
+          />
         </section>
       )}
       <section className="flex flex-col gap-3">

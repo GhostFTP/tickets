@@ -3,9 +3,8 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { getDb } from "@/db/client";
 import { accounts, rateLimits, sessions, users, verifications } from "@/db/schema";
+import { queueEmail } from "@/modules/notifications/email";
 import { parseEnv } from "./env";
-
-
 
 function createAuth() {
   const env = parseEnv(process.env);
@@ -24,7 +23,25 @@ function createAuth() {
       },
     }),
     advanced: { database: { generateId: "uuid" } },
-    emailAndPassword: { enabled: true, minPasswordLength: 10 },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: ({ user, token }) =>
+        queueEmail(getDb(), [user.email], {
+          subject: "Cambia tu contraseña de Tickets",
+          lines: [
+            "Recibimos una solicitud para cambiar tu contraseña. El enlace vence en una hora.",
+            "Si no la pediste, ignora este correo: tu contraseña sigue igual.",
+          ],
+          action: {
+            label: "Cambiar contraseña",
+            url: new URL(`/restablecer?token=${encodeURIComponent(token)}`, env.BETTER_AUTH_URL)
+              .href,
+          },
+        }),
+    },
     // No hay registro público: solo el servidor crea cuentas, tras validar una invitación.
     // Better Auth cierra la ruta HTTP, pero auth.api.signUpEmail sigue disponible.
     disabledPaths: ["/sign-up/email"],

@@ -33,6 +33,8 @@ beforeAll(async () => {
       "insert into approvals (organization_id, ticket_id, decided_by, decision) values ($1, $2, $3, 'approved')",
       [org.id, rows[0].id, admin.id],
     );
+    await owner.query("insert into holidays (organization_id, date) values ($1, '2027-01-01')", [org.id]);
+    await owner.query("insert into ticket_sla (organization_id, ticket_id, schedule) values ($1, $2, '{}')", [org.id, rows[0].id]);
     await owner.query(
       "insert into attachments (organization_id, ticket_id, uploaded_by, file_name, content_type, size, storage_key) values ($1::uuid, $2, $3, 'a.txt', 'text/plain', 1, $1::uuid::text)",
       [org.id, rows[0].id, admin.id],
@@ -109,6 +111,10 @@ test("la app no puede agregarse miembros ni nombrar super admins", async () => {
   ]) {
     await expect(withUser(adminA.id, (tx) => tx.execute(query))).rejects.toMatchObject(denied);
   }
+});
+
+test("la app no puede leer los correos por enviar", async () => {
+  await expect(withTenant(a.id, adminA.id, (tx) => tx.execute(sql`select * from email_outbox`))).rejects.toMatchObject(denied);
 });
 
 test("el super admin no ve a los miembros de las empresas", async () => {

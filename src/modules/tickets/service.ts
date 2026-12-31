@@ -8,14 +8,18 @@ import {
   attachments,
   categories,
   comments,
+  slaSettings,
   ticketEvents,
   tickets,
+  ticketSla,
   users,
 } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { UserError } from "@/lib/errors";
 import type { Role } from "@/lib/permissions";
 import { recordAttachments, withStoredFiles } from "@/modules/attachments/service";
+import { notifyTicket } from "@/modules/notifications/tickets";
+import { startTicketSla, updateTicketSla } from "@/modules/sla/service";
 import {
   ACTIVE_STATUSES,
   canAssign,
@@ -31,6 +35,19 @@ export const PAGE_SIZE = 25;
 const requester = alias(users, "requester");
 const assignee = alias(users, "assignee");
 const isStaffArea = sql<boolean>`${tickets.areaId} in (select staff_area_ids())`;
+
+// Al desactivar el SLA se dejan de mostrar los límites, sin borrar lo medido.
+const slaEnabled = (orgId: string) =>
+  sql`exists (select 1 from ${slaSettings} where ${slaSettings.organizationId} = ${orgId} and ${slaSettings.enabled})`;
+
+const isOverdue = and(
+  inArray(tickets.status, ACTIVE_STATUSES),
+  or(
+    sql`${ticketSla.resolutionDueAt} <= now()`,
+    sql`${ticketSla.responseDueAt} <= now()`,
+    sql`${ticketSla.runningSince} is null and ${ticketSla.usedSeconds} >= ${ticketSla.resolutionTarget}`,
+  ),
+);
 
 /** Categorías disponibles para un ticket nuevo, con su área. */
 export function listTicketOptions(orgId: string, userId: string) {
@@ -81,12 +98,14 @@ export function createTicket(
       const [ticket] = await tx
         .insert(tickets)
         .values({ ...input, areaId: category.areaId, organizationId: orgId, requesterId: userId })
-        .returning({ id: tickets.id, number: tickets.number });
+        .returning();
       await recordAttachments(
         tx,
         { organizationId: orgId, ticketId: ticket.id, uploadedBy: userId },
         stored,
       );
+      await startTicketSla(tx, ticket);
+      await notifyTicket(tx, ticket, userId, { kind: "created" });
       return ticket.number;
     }),
   );
@@ -100,6 +119,8 @@ export type TicketFilter = {
   areaId?: string;
   priority?: Priority;
   assignee?: "me" | "none";
+  /** Rebasó el límite para responder o para resolver. */
+  overdue?: boolean;
   search?: string;
   page?: number;
   pageSize?: number;
@@ -119,6 +140,7 @@ export function listTickets(orgId: string, userId: string, filter: TicketFilter)
     filter.priority ? eq(tickets.priority, filter.priority) : undefined,
     filter.assignee === "me" ? eq(tickets.assigneeId, userId) : undefined,
     filter.assignee === "none" ? isNull(tickets.assigneeId) : undefined,
+    filter.overdue ? isOverdue : undefined,
     filter.search ? matches(filter.search) : undefined,
   ];
   return withTenant(orgId, userId, async (tx) => {
@@ -133,11 +155,13 @@ export function listTickets(orgId: string, userId: string, filter: TicketFilter)
         requester: requester.name,
         assignee: assignee.name,
         updatedAt: tickets.updatedAt,
+        sla: ticketSla,
       })
       .from(tickets)
       .innerJoin(areas, eq(areas.id, tickets.areaId))
       .innerJoin(requester, eq(requester.id, tickets.requesterId))
       .leftJoin(assignee, eq(assignee.id, tickets.assigneeId))
+      .leftJoin(ticketSla, and(eq(ticketSla.ticketId, tickets.id), slaEnabled(orgId)))
       .where(and(...conditions))
       // Al atender: primero lo más urgente y lo que lleva más tiempo. Al pedir: lo más reciente.
       .orderBy(
@@ -288,6 +312,10 @@ export function getTicket(orgId: string, userId: string, number: number) {
       .where(eq(approvals.ticketId, ticket.id))
       .orderBy(desc(approvals.decidedAt))
       .limit(1);
+    const [sla] = await tx
+      .select()
+      .from(ticketSla)
+      .where(and(eq(ticketSla.ticketId, ticket.id), slaEnabled(orgId)));
     const { rows: allowed } = await tx.execute<{ approve: boolean; move: boolean }>(
       sql`select can_approve(${ticket.id}) as approve, can_move_ticket(${ticket.id}) as move`,
     );
@@ -306,6 +334,7 @@ export function getTicket(orgId: string, userId: string, number: number) {
         files: files.filter((f) => f.commentId === c.id),
       })),
       decision: decision ?? null,
+      sla: sla ?? null,
       canApprove: allowed[0].approve,
       canMove: allowed[0].move,
       events: events.map((e) =>
@@ -352,10 +381,15 @@ export async function assignTicket(
     }
     // Tomar un ticket nuevo es empezar a atenderlo; asignarlo a alguien más, no.
     const starts = assigneeId === userId && ticket.status === "new";
-    await tx
+    const [updated] = await tx
       .update(tickets)
       .set({ assigneeId, ...(starts && { status: "in_progress" }) })
-      .where(eq(tickets.id, ticket.id));
+      .where(eq(tickets.id, ticket.id))
+      .returning();
+    await updateTicketSla(tx, updated, { status: updated.status });
+    if (assigneeId && assigneeId !== ticket.assigneeId) {
+      await notifyTicket(tx, updated, userId, { kind: "assigned" });
+    }
   });
 }
 
@@ -364,20 +398,26 @@ export async function changeStatus(orgId: string, userId: string, number: number
     if (!nextStatuses(ticket.status, access.isStaff).includes(status)) {
       throw new UserError("El ticket cambió o no puedes hacer ese cambio. Recarga la página.");
     }
+    let change: { status: Status; assigneeId?: null } = { status };
     if (ticket.status === "resolved" && status === "in_progress") {
       // Quien lo atendía pudo haber salido del área mientras estaba resuelto.
       const members = await listAreaMembers(tx, ticket.areaId);
       const available = members.some((m) => m.userId === ticket.assigneeId);
-      await tx
-        .update(tickets)
-        .set(available ? { status } : { status: "new", assigneeId: null })
-        .where(eq(tickets.id, ticket.id));
-      return;
-    }
-    if (status !== "closed" && !ticket.assigneeId) {
+      if (!available) change = { status: "new", assigneeId: null };
+    } else if (status !== "closed" && !ticket.assigneeId) {
       throw new UserError("Primero alguien debe tomar el ticket.");
     }
-    await tx.update(tickets).set({ status }).where(eq(tickets.id, ticket.id));
+    const [updated] = await tx
+      .update(tickets)
+      .set(change)
+      .where(eq(tickets.id, ticket.id))
+      .returning();
+    await updateTicketSla(tx, updated, { status: updated.status });
+    await notifyTicket(tx, updated, userId, {
+      kind: "status",
+      from: ticket.status,
+      to: updated.status,
+    });
   });
 }
 
@@ -391,7 +431,12 @@ export async function changePriority(
     if (!access.isStaff) throw new UserError("No tienes permiso para cambiar la prioridad.");
     if (!OPEN_STATUSES.includes(ticket.status))
       throw new UserError("El ticket ya no está abierto.");
+    if (ticket.priority === priority) return;
     await tx.update(tickets).set({ priority }).where(eq(tickets.id, ticket.id));
+    await updateTicketSla(tx, ticket, {
+      status: ticket.status,
+      retarget: { areaId: ticket.areaId, priority },
+    });
   });
 }
 
@@ -420,9 +465,16 @@ export async function addComment(
         stored,
       );
       // La respuesta que se esperaba ya llegó.
-      if (ticket.status === "waiting" && ticket.requesterId === userId && !input.isInternal) {
-        await tx.update(tickets).set({ status: "in_progress" }).where(eq(tickets.id, ticket.id));
-      }
+      const isPublic = !input.isInternal;
+      const isRequester = ticket.requesterId === userId;
+      const resumes = ticket.status === "waiting" && isRequester && isPublic;
+      const status = resumes ? "in_progress" : ticket.status;
+      if (resumes) await tx.update(tickets).set({ status }).where(eq(tickets.id, ticket.id));
+      await updateTicketSla(tx, ticket, {
+        status,
+        responded: isPublic && access.isStaff && !isRequester,
+      });
+      await notifyTicket(tx, ticket, userId, { kind: "commented", ...input });
     }),
   );
 }
@@ -448,6 +500,14 @@ export async function decideApproval(
     await tx
       .insert(approvals)
       .values({ ...input, organizationId: orgId, ticketId: ticket.id, decidedBy: userId });
+    const approved = input.decision === "approved";
+    const status = approved ? "new" : "rejected";
+    await updateTicketSla(tx, ticket, { status });
+    await notifyTicket(tx, { ...ticket, status }, userId, {
+      kind: "decided",
+      approved,
+      reason: input.reason,
+    });
   });
 }
 
@@ -466,7 +526,7 @@ export function moveTicket(
     if (ticket.categoryId === categoryId)
       throw new UserError("El ticket ya está en esa categoría.");
     const [target] = await tx
-      .select({ id: categories.id })
+      .select({ areaId: categories.areaId, requiresApproval: categories.requiresApproval })
       .from(categories)
       .innerJoin(areas, eq(areas.id, categories.areaId))
       .where(
@@ -478,7 +538,24 @@ export function moveTicket(
         ),
       );
     if (!target) throw new UserError("Esa categoría ya no está disponible. Elige otra.");
+
+    // Mismo resultado que move_ticket. El reloj se ajusta antes: después de mover, quizá ya no
+    // se pueda ver el ticket.
+    const changesArea = target.areaId !== ticket.areaId;
+    const status: Status = target.requiresApproval
+      ? "pending_approval"
+      : changesArea || ticket.status === "pending_approval"
+        ? "new"
+        : ticket.status;
+    await updateTicketSla(tx, ticket, {
+      status,
+      ...(changesArea && { retarget: { areaId: target.areaId, priority: ticket.priority } }),
+    });
     await tx.execute(sql`select move_ticket(${ticket.id}, ${categoryId})`);
+    if (changesArea || (status === "pending_approval" && ticket.status !== status)) {
+      const moved = { ...ticket, areaId: target.areaId, status, assigneeId: null };
+      await notifyTicket(tx, moved, userId, { kind: "moved" });
+    }
     return (await tx.$count(tickets, eq(tickets.id, ticket.id))) > 0;
   });
 }

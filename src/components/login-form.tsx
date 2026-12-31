@@ -1,10 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { createAuthClient } from "better-auth/react";
+import { authClient } from "@/lib/auth-client";
 import { Button, Field } from "./ui";
-
-const authClient = createAuthClient();
 
 // Va por HTTP y no por una acción del servidor para que aplique el límite de intentos.
 export function LoginForm({ email, redirectTo }: { email?: string; redirectTo: string }) {
@@ -45,7 +43,13 @@ export function LoginForm({ email, redirectTo }: { email?: string; redirectTo: s
         defaultValue={email}
         readOnly={Boolean(email)}
       />
-      <Field label="Contraseña" name="password" type="password" autoComplete="current-password" required />
+      <Field
+        label="Contraseña"
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        required
+      />
       <Button type="submit" disabled={pending}>
         {pending ? "Entrando…" : "Iniciar sesión"}
       </Button>

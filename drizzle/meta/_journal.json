@@ -57,6 +57,20 @@
       "when": 1798682448011,
       "tag": "0007_aprobaciones_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798684381723,
+      "tag": "0008_sla_correos",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798684385117,
+      "tag": "0009_sla_correos_rls",
+      "breakpoints": true
     }
   ]
 }
